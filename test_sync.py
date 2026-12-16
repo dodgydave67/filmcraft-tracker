@@ -1,3 +1,4 @@
+import re
 import unittest
 from unittest.mock import patch
 import sync
@@ -17,7 +18,21 @@ class Checks(unittest.TestCase):
         self.item.update(number=6578,body='- [x] D01 New title')
         found,notes = sync.parse(self.rows,[self.item])
         self.assertEqual(found['D01'][:2],(6578,True))
-        self.assertEqual(len(notes),2)
+        self.assertEqual(len(notes),3)
+
+    def test_source_and_description_changes(self):
+        row = self.rows['D01']
+        text = self.item['body'] + ' ' + row['Proposed check'] + ' ' + row['Adobe starting point']
+        self.assertEqual(sync.parse(self.rows,[dict(self.item, body=text)])[1],[])
+        for field in ('Adobe starting point','Proposed check'):
+            changed = dict(self.item,body=text.replace(row[field],'changed'))
+            self.assertEqual(len(sync.parse(self.rows,[changed])[1]),1)
+
+    def test_deployed_table_matches_register(self):
+        page = (sync.ROOT/'index.html').read_text(encoding='utf-8')
+        ids = re.findall(r'<tr data-branch=.*?<td><b>([DF]\d+)</b>', page)
+        self.assertCountEqual(ids, list(sync.register()))
+        self.assertEqual(page.count('class="state"'),len(ids))
 
     def test_reject_incomplete_and_ambiguous(self):
         line = self.item['body']

@@ -82,8 +82,12 @@ def parse(rows, issues):
             r = rows[key]
             if number(r['Audit tracker'],'issues') != n:
                 notes.append(f'{key} moved to #{n}')
-            if r['Scenario'].casefold() not in line.casefold():
+            normal = ' '.join(line.casefold().split())
+            if any(' '.join(r[field].casefold().split()) not in normal
+                   for field in ('Scenario', 'Proposed check')):
                 notes.append(f'{key} wording changed in #{n}')
+            if r['Adobe starting point'] not in line:
+                notes.append(f'{key} source changed in #{n}')
             found[key] = (n,checked,line)
     missing = sorted(set(rows)-set(found))
     require(not missing,'Missing check IDs: '+', '.join(missing))
@@ -99,7 +103,7 @@ def status(checked, line, links):
         return 'Completed'
     if any(p['state']=='OPEN' and not p['isDraft'] for p in links):
         return 'In review'
-    if any(p['state']=='OPEN' for p in links) or re.search(r'\bin progress\b',line,re.I) and re.search(r'(?:\[\s*in progress\s*\]|status\s*:\s*in progress\b)',line,re.I):
+    if any(p['state']=='OPEN' for p in links) or re.search(r'(?:\[\s*in progress\s*\]|status\s*:\s*in progress\b)',line,re.I):
         return 'In progress'
     if any(p['state']=='MERGED' for p in links):
         return 'Awaiting verification'
