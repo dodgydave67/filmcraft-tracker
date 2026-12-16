@@ -1,0 +1,74 @@
+name: Sync FilmCraft audit
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '4,14,24,34,44,54 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: filmcraft-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check mapping and status rules
+        run: |
+          python3 -m unittest -v
+          node --check progress.js
+      - name: Read public checklists and validate every ID
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 sync.py
+      - name: Stage the public site
+        run: |
+          mkdir _public
+          cp -r index.html progress.css progress.js progress.json fonts FilmCraft-tracker-register.csv _public/
+          echo "SNAPSHOT=$(sha256sum progress.json | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+        id: stage
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _public
+          retention-days: 1
+    outputs:
+      snapshot: ${{ steps.stage.outputs.SNAPSHOT }}
+
+  publish:
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Publish validated snapshot
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: Verify public dashboard and snapshot
+        env:
+          EXPECTED: ${{ needs.build.outputs.snapshot }}
+        run: |
+          base=https://dodgydave67.github.io/filmcraft-tracker
+          for attempt in 1 2 3 4 5 6; do
+            if curl -fsSL --max-time 12 "$base/progress.json?verify=$GITHUB_RUN_ID-$attempt" -o snapshot.json &&
+               echo "$EXPECTED  snapshot.json" | sha256sum -c - &&
+               curl -fsSL --max-time 12 "$base/?verify=$GITHUB_RUN_ID-$attempt" -o page.html &&
+               grep -q 'src="progress.js"' page.html; then
+              echo 'Verified live site and snapshot.'
+              exit 0
+            fi
+            sleep 8
+          done
+          exit 1
