@@ -34,12 +34,15 @@ jobs:
           mkdir _public
           cp -r index.html progress.css progress.js progress.json fonts FilmCraft-tracker-register.csv _public/
           echo "SNAPSHOT=$(sha256sum progress.json | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "artifact=github-pages-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
         id: stage
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
+          name: ${{ steps.stage.outputs.artifact }}
           path: _public
           retention-days: 1
     outputs:
+      artifact: ${{ steps.stage.outputs.artifact }}
       snapshot: ${{ steps.stage.outputs.SNAPSHOT }}
 
   publish:
@@ -56,6 +59,8 @@ jobs:
       - name: Publish validated snapshot
         id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}
       - name: Verify public dashboard and snapshot
         env:
           EXPECTED: ${{ needs.build.outputs.snapshot }}
